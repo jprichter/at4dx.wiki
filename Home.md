@@ -1,23 +1,34 @@
-# Welcome to the "AT4DX" frameworks wiki!
+# AT4DX Documentation
 
-In case you're wondering, AT4DX stands for "Advanced Techniques for SalesforceDX".  We thought trying to add in 2GP was exceeding the unwritten rules of pronounceable acronyms, so you have to infer it's included.
+**AT4DX** (Advanced Techniques for Salesforce DX) is a framework built on fflib and force-di that enables enterprise-scale, metadata-driven development with true package modularity.
 
-[SOLID](https://stackify.com/solid-design-principles/) object-oriented principles grew out of the pains of enterprise development back in the 1990s, which we strived to employ in our earlier architect lives in other code stacks.  After turning our focuses to the Salesforce Apex development world and individually evolving our own SOLID frameworks, we were excited to learn about `fflib`, yet the classic Changeset and org-based patterns caused much pain.  SFDX and scratch orgs were the first great relief, followed quickly by Second-Generation Packaging.  As much as we loved those together, we noticed a significant inter-module communication disconnect when pushing SOLID principles to the module scope.
+## Read the Docs in Order
 
-The AT4DX framework represents [@ImJohnMDaniel](https://twitter.com/ImJohnMDaniel) and [@Stohn777](https://twitter.com/stohn777)'s efforts to bridge that gap and realize a truly modular world of enterprise-scale Salesforce development.
+| # | Document | What You'll Learn |
+|---|----------|-------------------|
+| 0 | [Getting Started](Intro) | What AT4DX is, why it exists, who it's for |
+| 1 | [DI Concepts](DI-Concepts) | What dependency injection is and how AT4DX implements it |
+| 2 | [Architecture Layers](Architecture-Layers) | The AEP package pyramid and where your code belongs |
+| 3 | [Selector Field Injection](Selector-Field-Injection) | Querying cross-package fields without coupling |
+| 4 | [Selector Method Injection](Selector-Method-Injection) | Adding package-specific queries without creating another selector |
+| 5 | [Domain Process Injection](Domain-Process-Injection) | Injecting criteria and actions into domain processing via DomainProcessCoordinator |
+| 6 | [Application Factory Injection](Application-Factory-Injection) | The four core factories: Selector, Domain, Service, UnitOfWork |
+| 7 | [Practical Sales Example](Practical-Sales-Example) | End-to-end walkthrough of a complete Sales App scenario |
+| 8 | [Cross-Domain Patterns](Cross-Domain-Patterns) | The same patterns applied in Marketing and Service apps |
+| 9 | [Testing Patterns](Testing-Patterns) | Unit and integration testing with factory mocks |
 
-[Dreamforce 2018 presentation (Salesforce)](https://www.salesforce.com/video/3621083/)<br/>
-[Dreamforce 2018 slidedeck (pdf)](https://drive.google.com/open?id=1YQU3z6YJmDaTUeAu4X8KHGABaKp_Lg3a)
+**Quick reference**: [Reference](Reference) — metadata types, key classes, common errors
 
-## Topics
-### [[Application Factory Injection|Application-Factory-Injection]]
-### [[Selector Field Injection|Selector-Field-Injection]]
-### [[Domain Process Injection|Domain-Process-Injection]]
-### [[Test Data Builder Field Injection|Test-Data-Builder-Field-Injection]]
-### [[Subscription Based Platform Events|Subscription-Based-Platform-Events]]
+---
 
-***
+## Framework Reference
 
-## Related Topics
-### [[Force DI Binding Pattern|Force-DI-Binding-Pattern]]
-### [[Force DI Module Pattern|Force-DI-Module-Pattern]]
+- [[Frameworks]] — fflib, force-di, and at4dx core
+- [[Environment-Setup]] — setting up a scratch org
+- [[Subscription-Based-Platform-Events]] — cross-package event distribution via Platform Events
+- [[Test-Data-Builder-Field-Injection]] — injecting required field values into test data
+
+---
+
+*AT4DX was created by [@ImJohnMDaniel](https://twitter.com/ImJohnMDaniel) and [@Stohn777](https://twitter.com/stohn777).*
+*[Dreamforce 2018 session](https://www.salesforce.com/video/3621083/) · [Slidedeck (PDF)](https://drive.google.com/open?id=1YQU3z6YJmDaTUeAu4X8KHGABaKp_Lg3a)*
