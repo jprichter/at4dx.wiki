@@ -7,7 +7,7 @@ Dependency injection separates requesting a capability from constructing its imp
 This service constructs its collaborators and configuration directly:
 
 ```apex
-public class SalesAccountService {
+public class SalesAccountsServiceImpl {
     public void processAccounts(Set<Id> accountIds) {
         AccountsSelector selector = new AccountsSelector();
         List<Account> accounts = selector.selectById(accountIds);
@@ -21,23 +21,25 @@ The problems are construction coupling, test substitution, and duplicated runtim
 
 ## AT4DX Resolution
 
-The same service delegates construction and Unit of Work configuration:
+The same logic, written as the implementation behind a service interface, delegates construction and Unit of Work configuration:
 
 ```apex
-public class SalesAccountService implements ISalesAccountService {
+public with sharing class SalesAccountsServiceImpl implements ISalesAccountsService {
     public void processAccounts(Set<Id> accountIds) {
         List<Account> accounts =
             AccountsSelector.newInstance().selectById(accountIds);
 
         IApplicationSObjectUnitOfWork uow =
             Application.UnitOfWork.newInstance();
-        uow.register((List<SObject>) accounts);
+        uow.register(accounts);
         uow.commitWork();
     }
 }
 ```
 
-`AccountsSelector.newInstance()` is a typed convenience wrapper around `Application.Selector.newInstance(Account.SObjectType)`; it does not call the Apex constructor. Tests can replace the factory result with `Application.Selector.setMock(...)`.
+`AccountsSelector.newInstance()` is a typed convenience wrapper around `Application.Selector.newInstance(Account.SObjectType)`; it does not call the Apex constructor. Tests can replace the factory result with `Application.Selector.setMock(...)`. The `register(...)` argument is a `List<Account>` — no cast to `List<SObject>` is needed.
+
+This implementation is reached through the AT4DX service triad, described under [Service](#service) below.
 
 ## The Four Factory Boundaries
 
@@ -56,7 +58,7 @@ Each SObject has one selector binding. Common methods are declared on that selec
 List<Account> accounts = AccountsSelector.newInstance().selectById(accountIds);
 ```
 
-Application-specific methods are supplied without another selector class:
+Application-specific methods are supplied with a selector method injection class — not another selector:
 
 ```apex
 List<Account> accounts = AccountsSelector.newInstance().selectInjection(
@@ -75,19 +77,34 @@ Each SObject has one domain binding, such as `Account → AccountDomain.Construc
 
 ### Service
 
+AT4DX services come as a triad: an **interface**, a **static entry-point class**, and a registered **implementation**. Callers use the static class and never touch the factory:
+
 ```apex
-ISalesAccountService service = (ISalesAccountService)
-    Application.Service.newInstance(ISalesAccountService.class);
+SalesAccountsService.processAccounts(accountIds);
 ```
 
-Consumers compile against the service interface. If Sales and Marketing share it, the interface belongs in `sales-marketing-common`; Marketing does not depend on the Sales implementation package.
+The static class resolves the implementation through the interface:
+
+```apex
+public with sharing class SalesAccountsService {
+    private static ISalesAccountsService service() {
+        return (ISalesAccountsService)
+            Application.Service.newInstance(ISalesAccountsService.class);
+    }
+    public static void processAccounts(Set<Id> accountIds) {
+        service().processAccounts(accountIds);
+    }
+}
+```
+
+`ApplicationFactory_ServiceBinding__mdt` binds `ISalesAccountsService` → `SalesAccountsServiceImpl`. Consumers compile only against the interface; if Sales and Marketing share it, the interface belongs in `sales-marketing-common`, and Marketing does not depend on the Sales implementation package.
 
 ### Unit of Work
 
 ```apex
 IApplicationSObjectUnitOfWork uow =
     Application.UnitOfWork.newInstance();
-uow.register((List<SObject>) accounts);
+uow.register(accounts);
 uow.commitWork();
 ```
 
@@ -95,15 +112,11 @@ uow.commitWork();
 
 ## Other Injection Mechanisms
 
-AT4DX also injects behavior and data into the singular selector/domain classes:
+Beyond the four factories, AT4DX injects behavior and data *into* the one selector and the one domain per SObject, so that `if (sales)` / `if (marketing)` branching never accumulates in Org Common. Each mechanism has its own page:
 
-| Need | Mechanism |
-|---|---|
-| Add downstream fields to selector queries | FieldSet binding through `SelectorConfig_FieldSetInclusion__mdt` |
-| Add a package-specific selector query | `selectInjection(...)` or `selectQueryLocatorInjection(...)` |
-| Add package-specific domain rules | Criteria and Actions through `DomainProcessBinding__mdt` |
-
-This prevents `if (sales)`, `if (marketing)`, and similar context branching from accumulating in Org Common.
+- Downstream fields on selector queries → [Selector Field Injection](Selector-Field-Injection)
+- Package-specific selector queries → [Selector Method Injection](Selector-Method-Injection)
+- Package-specific domain rules → [Domain Process Injection](Domain-Process-Injection)
 
 ## Metadata Resolution
 
@@ -135,6 +148,11 @@ IAccountsSelector selector =
 IApplicationSObjectUnitOfWork uow =
     (IApplicationSObjectUnitOfWork)
         mocks.mock(IApplicationSObjectUnitOfWork.class);
+
+// Required: Application.Selector.setMock() asks the mock for its SObjectType.
+mocks.startStubbing();
+mocks.when(selector.sObjectType()).thenReturn(Account.SObjectType);
+mocks.stopStubbing();
 
 Application.Selector.setMock(Account.SObjectType, selector);
 Application.UnitOfWork.setMock(uow);

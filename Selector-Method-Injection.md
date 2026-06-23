@@ -81,7 +81,7 @@ List<Account> accounts = AccountsSelector.newInstance().selectInjection(
 );
 ```
 
-`getParams()` exists for backward compatibility but is deprecated. New injectable methods should use `getParameters()`.
+An injectable reads its typed parameters with `getParameters()` and builds its query from `newQueryFactory()`.
 
 ## QueryLocator Example
 
@@ -161,6 +161,8 @@ IAccountsSelector selector =
     (IAccountsSelector) mocks.mock(IAccountsSelector.class);
 
 mocks.startStubbing();
+// Required: Application.Selector.setMock() asks the mock for its SObjectType.
+mocks.when(selector.sObjectType()).thenReturn(Account.SObjectType);
 mocks.when(selector.selectInjection(
     SelectBySloganSelectorMethod.class,
     params
@@ -192,4 +194,4 @@ List<Account> accounts = AccountsSelector.newInstance().selectInjection(
 ## Next Steps
 
 - [Domain Process Injection](Domain-Process-Injection) applies the same extension principle to domain behavior.
-- [Practical Sales Example](Practical-Sales-Example) combines common selector methods, method injection, Criteria, Actions, and Unit of Work.
+- [Multi-App – Single Org Example](Multi-App-Single-Org-Example) combines common selector methods, method injection, Criteria, Actions, and Unit of Work.

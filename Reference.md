@@ -21,7 +21,7 @@
 | `ProcessContext__c` | `TriggerExecution` (driven automatically by the domain trigger) or `DomainMethodExecution` (invoked by a token) |
 | `TriggerOperation__c` | For `TriggerExecution`: `Before_Insert`, `After_Update`, etc. |
 | `DomainMethodToken__c` | For `DomainMethodExecution`: the token passed to `processDomainLogicInjections(token, ...)` |
-| `OrderOfExecution__c` | Decimal. The **integer part** is the *sequence* group; the full value orders bindings within a type |
+| `OrderOfExecution__c` | `Number(4,2)` (so `0.00`–`99.99`). The **integer part** (`0`–`99`) is the *sequence* group; the two decimals order bindings within a type |
 | `ExecuteAsynchronous__c` | Boolean. When `true` (and the action implements `IDomainProcessQueueableAction`), the action runs in a queueable |
 | `LogicalInverse__c` | Boolean. When `true`, a criteria *excludes* its matches instead of keeping them |
 | `IsActive__c` | Boolean. Inactive bindings are ignored |
@@ -80,25 +80,19 @@ List<Account> largeAccounts = AccountsSelector.newInstance().selectInjection(
 );
 ```
 
-### Wrap Records in a Domain
+### Call a Service
+
+Services are a triad (interface, static entry point, registered impl). Callers use the static entry point:
 
 ```apex
-IApplicationSObjectDomain domain = Application.Domain.newInstance(accounts);
-```
-
-### Get a Service
-
-```apex
-ISalesAccountService svc =
-    (ISalesAccountService) Application.Service.newInstance(ISalesAccountService.class);
-svc.processAccountUpdates(accountIds);
+SalesAccountsService.processAccountUpdates(accountIds);
 ```
 
 ### Get a Unit of Work and Commit
 
 ```apex
 IApplicationSObjectUnitOfWork uow = Application.UnitOfWork.newInstance();
-uow.register((List<SObject>) accounts);
+uow.register(accounts);
 uow.register(newOpportunity, Opportunity.AccountId, parentAccount);
 uow.commitWork();
 ```
@@ -175,6 +169,8 @@ fflib_ApexMocks mocks = new fflib_ApexMocks();
 IAccountsSelector mockSel =
     (IAccountsSelector) mocks.mock(IAccountsSelector.class);
 mocks.startStubbing();
+// Required: Application.Selector.setMock() asks the mock for its SObjectType.
+mocks.when(mockSel.sObjectType()).thenReturn(Account.SObjectType);
 mocks.when(mockSel.selectById(accountIds)).thenReturn(fakeAccounts);
 mocks.stopStubbing();
 Application.Selector.setMock(Account.SObjectType, mockSel);
@@ -189,7 +185,7 @@ IApplicationSObjectUnitOfWork mockUow =
 Application.UnitOfWork.setMock(mockUow);
 // Later verify:
 ((IApplicationSObjectUnitOfWork) mocks.verify(mockUow, 1))
-    .register((List<SObject>) expectedRecords);
+    .register(expectedRecords);
 ```
 
 ### Mock DomainProcessBindings in Tests
@@ -270,17 +266,25 @@ DomainProcessCoordinator.setMockDomainProcessBindings(bindings);
 
 ---
 
+## Framework Reference
+
+- [[Frameworks]] — fflib, force-di, and at4dx core
+- [[Environment-Setup]] — setting up a scratch org
+- [[Subscription-Based-Platform-Events]] — cross-package event distribution via Platform Events
+- [[Test-Data-Builder-Field-Injection]] — injecting required field values into test data
+
+---
+
 ## Document Index
 
 | Document | Topic |
 |----------|-------|
 | [Getting Started](Intro) | Orientation, audience, and prerequisites |
 | [DI Concepts](DI-Concepts) | What dependency injection is, how AT4DX implements it |
-| [Architecture Layers](Architecture-Layers) | Package pyramid and code placement decisions |
+| [Architecture Layers](Architecture-Layers) | Package layering and code placement decisions |
+| [Application Factory Injection](Application-Factory-Injection) | Four factories in detail with full configuration examples |
 | [Selector Field Injection](Selector-Field-Injection) | Fieldset-driven field inclusion across packages |
 | [Selector Method Injection](Selector-Method-Injection) | Package-specific list and QueryLocator methods on the singular SObject selector |
 | [Domain Process Injection](Domain-Process-Injection) | DomainProcessCoordinator, IDomainProcessCriteria, DomainProcessAbstractAction |
-| [Application Factory Injection](Application-Factory-Injection) | Four factories in detail with full configuration examples |
-| [Practical Sales Example](Practical-Sales-Example) | Complete end-to-end implementation |
-| [Cross-Domain Patterns](Cross-Domain-Patterns) | Marketing and Service app examples |
+| [Multi-App – Single Org Example](Multi-App-Single-Org-Example) | Complete end-to-end implementation across Sales, Marketing, and Service |
 | [Testing Patterns](Testing-Patterns) | Unit tests, integration tests, mock cheat sheet |

@@ -1,6 +1,6 @@
 # Getting Started with AT4DX
 
-AT4DX stands for **Advanced Techniques for Salesforce DX**. It is a framework built on top of fflib (Apex Common and ApexMocks) and force-di that solves a specific problem: how do you build a large Salesforce application as a set of independently deployable packages when those packages need to share objects, queries, and business logic?
+AT4DX stands for **Advanced Techniques for Salesforce DX**. It is a framework built on top of fflib ([fflib-apex-common](https://github.com/apex-enterprise-patterns/fflib-apex-common) and [fflib-apex-mocks](https://github.com/apex-enterprise-patterns/fflib-apex-mocks)) and [force-di](https://github.com/apex-enterprise-patterns/force-di) that solves a specific problem: how do you build multiple Salesforce applications as a set of independently deployable packages when those packages need to share objects, queries, and business logic?
 
 ## The Problem It Solves
 
@@ -22,29 +22,28 @@ Dependency injection has three concrete benefits in this context:
 
 ## What You Should Already Know
 
-This documentation assumes you are familiar with fflib patterns:
+This documentation assumes you are familiar with enterprise application patterns, as implemented by fflib:
 
 - **Selectors** (`fflib_SObjectSelector`) — SOQL encapsulation and query standardization
-- **Domains** (`fflib_SObjectDomain`) — record-set business logic invoked by triggers
+- **Domains** (`fflib_SObjectDomain`) — business logic invoked by triggers
 - **Services** — stateless business logic that coordinates selectors, domains, and DML
 - **Unit of Work** (`fflib_SObjectUnitOfWork`) — transactional DML batching with ordered commits
 
-If those terms are unfamiliar, review the [fflib Apex Common](https://github.com/apex-enterprise-patterns/fflib-apex-common) documentation first. AT4DX extends these patterns rather than replacing them.
+If those terms are unfamiliar, work through the Trailhead modules [Apex Enterprise Patterns: Domain & Selector Layers](https://trailhead.salesforce.com/content/learn/modules/apex_patterns_dsl) and [Apex Enterprise Patterns: Service Layer](https://trailhead.salesforce.com/content/learn/modules/apex_patterns_sl) first, or review the [fflib-apex-common](https://github.com/apex-enterprise-patterns/fflib-apex-common) documentation. AT4DX extends these patterns rather than replacing them.
 
 ## How This Documentation Flows
 
-The documents are numbered and build on each other:
+The documents are sequential and build on each other:
 
 - **[DI Concepts](DI-Concepts)**: What DI is and how force-di and AT4DX implement it
-- **[Architecture Layers](Architecture-Layers)**: The package pyramid and where each class belongs
-- **[Selector Field Injection](Selector-Field-Injection)**: Querying fields from downstream packages without coupling
+- **[Architecture Layers](Architecture-Layers)**: The package layering and where each class belongs
+- **[Application Factory Injection](Application-Factory-Injection)**: The four core factories that everything else builds on
+- **[Selector Field Injection](Selector-Field-Injection)**: Querying fields from other packages without coupling
 - **[Selector Method Injection](Selector-Method-Injection)**: Adding package-specific queries to the singular SObject selector
 - **[Domain Process Injection](Domain-Process-Injection)**: Injecting criteria and actions into domain processing
-- **[Application Factory Injection](Application-Factory-Injection)**: The four core factories in detail
-- **[Practical Sales Example](Practical-Sales-Example)**: End-to-end scenario tying everything together
-- **[Cross-Domain Patterns](Cross-Domain-Patterns)**: The same patterns applied in Marketing and Service
+- **[Multi-App – Single Org Example](Multi-App-Single-Org-Example)**: End-to-end scenario tying everything together
 - **[Testing Patterns](Testing-Patterns)**: Unit and integration testing with mocks
 
 The [Reference](Reference) page is a quick-lookup companion for all metadata types, key classes, and common errors.
 
-Most examples use a **Sales App** context — Accounts, revenue tiers, and notifications. Where Marketing or Service use the same pattern differently, the docs call that out explicitly.
+The examples span a single org shared by **Sales, Marketing, and Service** applications — each adding its own fields, queries, and domain behavior to shared objects like Account and Case without colliding.

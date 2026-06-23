@@ -55,6 +55,12 @@ Selector `Priority__c` still controls force-di resolution when a legitimate impl
 ```apex
 IAccountsSelector selector =
     (IAccountsSelector) mocks.mock(IAccountsSelector.class);
+
+// Required: Application.Selector.setMock() asks the mock for its SObjectType.
+mocks.startStubbing();
+mocks.when(selector.sObjectType()).thenReturn(Account.SObjectType);
+mocks.stopStubbing();
+
 Application.Selector.setMock(Account.SObjectType, selector);
 ```
 
@@ -117,51 +123,62 @@ Application.Domain.setMock(domain);
 
 ## Service Factory
 
-A service interface defines a callable package boundary:
+An AT4DX service is a **triad**: an interface, a static entry-point class, and a registered implementation. The binding points at the implementation:
 
 ```text
 ApplicationFactory_ServiceBinding__mdt
-  BindingInterface__c: ISalesAccountService
-  To__c:               SalesAccountService
+  BindingInterface__c: ISalesAccountsService
+  To__c:               SalesAccountsServiceImpl
   Priority__c:         10
 ```
 
 ```apex
-public interface ISalesAccountService {
+// 1. Interface — the package boundary consumers compile against.
+public interface ISalesAccountsService {
     void processAccounts(Set<Id> accountIds);
 }
 
-public with sharing class SalesAccountService
-    implements ISalesAccountService {
+// 2. Static entry point — what callers use. Hides the factory.
+public with sharing class SalesAccountsService {
+    private static ISalesAccountsService service() {
+        return (ISalesAccountsService)
+            Application.Service.newInstance(ISalesAccountsService.class);
+    }
+    public static void processAccounts(Set<Id> accountIds) {
+        service().processAccounts(accountIds);
+    }
+}
 
+// 3. Implementation — registered in the binding, never referenced by name.
+public with sharing class SalesAccountsServiceImpl implements ISalesAccountsService {
     public void processAccounts(Set<Id> accountIds) {
         List<Account> accounts =
             AccountsSelector.newInstance().selectById(accountIds);
 
         IApplicationSObjectUnitOfWork uow =
             Application.UnitOfWork.newInstance();
-        uow.register((List<SObject>) accounts);
+        uow.register(accounts);
         uow.commitWork();
     }
 }
 ```
 
-Resolve the implementation through its interface:
+Callers use the static entry point and never touch the factory:
 
 ```apex
-ISalesAccountService service = (ISalesAccountService)
-    Application.Service.newInstance(ISalesAccountService.class);
-service.processAccounts(accountIds);
+SalesAccountsService.processAccounts(accountIds);
 ```
 
 If Sales and Marketing both compile against this contract, place the interface in `sales-marketing-common`. That does not imply Service depends on that package.
 
 ### Mocking
 
+Mock the interface and register it for the **implementation's** binding key:
+
 ```apex
-ISalesAccountService service =
-    (ISalesAccountService) mocks.mock(ISalesAccountService.class);
-Application.Service.setMock(ISalesAccountService.class, service);
+ISalesAccountsService service =
+    (ISalesAccountsService) mocks.mock(ISalesAccountsService.class);
+Application.Service.setMock(ISalesAccountsService.class, service);
 ```
 
 ## UnitOfWork Factory
@@ -182,12 +199,12 @@ Use the AT4DX registration API:
 IApplicationSObjectUnitOfWork uow =
     Application.UnitOfWork.newInstance();
 
-uow.register((List<SObject>) accounts);
+uow.register(accounts);
 uow.register(newOpportunity, Opportunity.AccountId, parentAccount);
 uow.commitWork();
 ```
 
-AT4DX exposes `register(SObject)`, `register(List<SObject>)`, and the parent-related overload. Documentation and application code should not substitute fflib's `registerDirty(...)` or `registerNew(...)` methods.
+`register(...)` has single-record, list, and parent-related overloads — use it in place of fflib's `registerDirty(...)`/`registerNew(...)`.
 
 ### Mocking
 
@@ -198,7 +215,7 @@ IApplicationSObjectUnitOfWork uow =
 Application.UnitOfWork.setMock(uow);
 
 ((IApplicationSObjectUnitOfWork) mocks.verify(uow, 1))
-    .register((List<SObject>) expectedAccounts);
+    .register(expectedAccounts);
 ```
 
 ## Combined Flow
@@ -220,8 +237,8 @@ flowchart LR
 
 ## `Application` Is Framework Code
 
-AT4DX ships `Application`; application packages do not construct or maintain their own fflib factory maps. Its factory methods delegate to `di_Injector.Org`, which reads the deployed binding metadata. Application packages supply the binding records and call the shared factories.
+`Application` is shipped by AT4DX — you don't write it. You deploy binding records (the `ApplicationFactory_*__mdt` rows shown above) and call the four factories; force-di does the wiring. There is no per-app factory class to build or maintain.
 
 ## Next Steps
 
-→ [Practical Sales Example](Practical-Sales-Example)
+→ [Selector Field Injection](Selector-Field-Injection)

@@ -2,7 +2,7 @@
 
 AT4DX supports a layered package architecture in which shared policy moves downward and application-specific behavior is added through injection. The important detail is that a layer is not necessarily one package. In particular, **Business Common is a category containing any number of purpose-scoped common packages**.
 
-## Package Graph, Not One Common Chain
+## Package Graph
 
 ```mermaid
 flowchart TB
@@ -13,7 +13,6 @@ flowchart TB
     SM[sales-marketing-common\nshared only by Sales + Marketing]
     SS[sales-service-common\nshared only by Sales + Service]
     ORG[org-common\none selector + one domain per SObject]
-    UNIVERSAL[universal-common]
     FRAMEWORKS[fflib · force-di · AT4DX]
 
     SALES --> SM
@@ -22,15 +21,14 @@ flowchart TB
     SERVICE --> SS
     SM --> ORG
     SS --> ORG
-    ORG --> UNIVERSAL
-    UNIVERSAL --> FRAMEWORKS
+    ORG --> FRAMEWORKS
 ```
 
 `marketing-app` does not depend on `sales-service-common`, and `service-app` does not depend on `sales-marketing-common`. A new common package is justified only by a real shared dependency boundary; there is no singular package named `business-common` that every application must consume.
 
 Dependencies point downward. Lower packages never reference their consumers.
 
-## The Five Layers
+## The Layers
 
 ### 1. Frameworks
 
@@ -40,15 +38,9 @@ Framework packages provide reusable infrastructure:
 - force-di bindings and injector
 - AT4DX application factories, selector injection, and domain process injection
 
-Org-specific schema and policy do not belong here.
+Org-specific schema and policy do not belong here. Org-agnostic helpers (test builders, validation utilities, abstract conventions) also live at this level.
 
-### 2. Universal Common
-
-Universal Common contains reusable patterns that do not reference org schema. Examples include test builders, validation helpers, and abstract application conventions.
-
-If code names `Account`, `Case`, or a custom field, it belongs higher in the graph.
-
-### 3. Org Common
+### 2. Org Common
 
 Org Common owns org-wide SObject infrastructure. For each SObject there is exactly:
 
@@ -126,7 +118,7 @@ ApplicationFactory_DomainBinding__mdt
   To__c:             AccountDomain.Constructor
 ```
 
-### 4. Business Common Packages
+### 3. Business Common Packages
 
 Business Common packages contain schema and contracts shared by a specific set of business packages. Their names should expose that boundary:
 
@@ -137,7 +129,7 @@ For example, `sales-marketing-common` might own `Account.EngagementSegment__c` b
 
 Business Common packages do **not** add alternate selector or domain classes. Shared fields are added to queries with [Selector Field Injection](Selector-Field-Injection). A query needed only by one consumer is added with [Selector Method Injection](Selector-Method-Injection). Business rules are added to the one domain through Criteria and Action bindings.
 
-### 5. Business Packages
+### 4. Business Packages
 
 Business packages contain application-specific orchestration and behavior:
 
@@ -199,27 +191,21 @@ List<Account> accounts = AccountsSelector.newInstance().selectInjection(
 
 ## Placement Decision
 
-```text
-Reusable without any org schema?
-  yes -> Framework or Universal Common
-  no  -> continue
-
-Selector/domain infrastructure or invariant for one SObject across the org?
-  yes -> Org Common (the singular selector/domain)
-  no  -> continue
-
-Schema or contract shared by a specific set of business packages?
-  yes -> a purpose-named Business Common package for exactly those consumers
-  no  -> continue
-
-Application-specific query or rule?
-  yes -> the Business Package, using selector-method or domain-process injection
+```mermaid
+flowchart TD
+    Q1{Reusable with no org schema?} -->|yes| FW[Frameworks]
+    Q1 -->|no| Q2{Selector/domain infrastructure or an<br/>invariant for one SObject, org-wide?}
+    Q2 -->|yes| OC[Org Common<br/>the singular selector/domain]
+    Q2 -->|no| Q3{Schema or contract shared by a<br/>specific set of business packages?}
+    Q3 -->|yes| BC[A purpose-named Business Common package<br/>for exactly those consumers]
+    Q3 -->|no| BP[The Business Package, using<br/>selector-method or domain-process injection]
 ```
 
 Start application-specific behavior in the business package. Move schema or contracts into a newly named Business Common package only when another business package genuinely shares them.
 
 ## Next Steps
 
+- [Application Factory Injection](Application-Factory-Injection)
 - [Selector Field Injection](Selector-Field-Injection)
 - [Selector Method Injection](Selector-Method-Injection)
 - [Domain Process Injection](Domain-Process-Injection)

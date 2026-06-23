@@ -9,7 +9,7 @@ The factory mock system is the key enabler:
 ```apex
 Application.Selector.setMock(Account.SObjectType, mockSelector);
 Application.Domain.setMock(mockDomain);
-Application.Service.setMock(ISalesAccountService.class, mockService);
+Application.Service.setMock(ISalesAccountsService.class, mockService);
 Application.UnitOfWork.setMock(mockUow);
 ```
 
@@ -164,17 +164,17 @@ private class AccountDomainProcessTest {
     @IsTest
     static void onAfterUpdate_classifiesLargeAccountsAsStrategic() {
         // Inject mock bindings — skips the metadata lookup. Match on
-        // Account / TriggerExecution / After_Update, sequence 100.
+        // Account / TriggerExecution / After_Update, sequence 10.
         DomainProcessCoordinator.setMockDomainProcessBindings(
             new List<DomainProcessBinding__mdt>{
                 new DomainProcessBinding__mdt(
                     Type__c = 'Criteria', ClassToInject__c = 'LargeAccountCriteria',
                     RelatedDomainBindingSObject__c = 'Account', ProcessContext__c = 'TriggerExecution',
-                    TriggerOperation__c = 'After_Update', OrderOfExecution__c = 100.10, IsActive__c = true),
+                    TriggerOperation__c = 'After_Update', OrderOfExecution__c = 10.10, IsActive__c = true),
                 new DomainProcessBinding__mdt(
                     Type__c = 'Action', ClassToInject__c = 'MarkStrategicAccountAction',
                     RelatedDomainBindingSObject__c = 'Account', ProcessContext__c = 'TriggerExecution',
-                    TriggerOperation__c = 'After_Update', OrderOfExecution__c = 100.20, IsActive__c = true)
+                    TriggerOperation__c = 'After_Update', OrderOfExecution__c = 10.20, IsActive__c = true)
             });
 
         // Build domain with test records and drive the coordinator directly
@@ -203,7 +203,7 @@ Service tests verify orchestration logic — that the service calls the right th
 
 ```apex
 @IsTest
-private class SalesAccountServiceTest {
+private class SalesAccountsServiceImplTest {
     @IsTest
     static void processAccountUpdates_loadsAccountsAndRunsDomainProcess() {
         // Arrange
@@ -226,6 +226,7 @@ private class SalesAccountServiceTest {
             (IApplicationSObjectUnitOfWork) mocks.mock(IApplicationSObjectUnitOfWork.class);
 
         mocks.startStubbing();
+        mocks.when(mockSel.sObjectType()).thenReturn(Account.SObjectType);
         mocks.when(mockSel.selectById(inputIds)).thenReturn(fakeAccounts);
         mocks.stopStubbing();
 
@@ -235,16 +236,16 @@ private class SalesAccountServiceTest {
         // Inject mock bindings
         DomainProcessCoordinator.setMockDomainProcessBindings(new List<DomainProcessBinding__mdt>());
 
-        // Act
+        // Act — test the registered implementation directly
         Test.startTest();
-        new SalesAccountService().processAccountUpdates(inputIds);
+        new SalesAccountsServiceImpl().processAccountUpdates(inputIds);
         Test.stopTest();
 
         // Verify selector was called
         ((IAccountsSelector) mocks.verify(mockSel, 1)).selectById(inputIds);
 
         ((IApplicationSObjectUnitOfWork) mocks.verify(mockUow, 1))
-            .register((List<SObject>) fakeAccounts);
+            .register(fakeAccounts);
 
         // Verify UoW was committed
         ((IApplicationSObjectUnitOfWork) mocks.verify(mockUow, 1)).commitWork();
@@ -259,6 +260,7 @@ private class SalesAccountServiceTest {
             (IApplicationSObjectUnitOfWork) mocks.mock(IApplicationSObjectUnitOfWork.class);
 
         mocks.startStubbing();
+        mocks.when(mockSel.sObjectType()).thenReturn(Account.SObjectType);
         mocks.when(mockSel.selectById(new Set<Id>()))
              .thenReturn(new List<Account>());
         mocks.stopStubbing();
@@ -266,7 +268,7 @@ private class SalesAccountServiceTest {
         Application.Selector.setMock(Account.SObjectType, mockSel);
         Application.UnitOfWork.setMock(mockUow);
 
-        new SalesAccountService().processAccountUpdates(new Set<Id>());
+        new SalesAccountsServiceImpl().processAccountUpdates(new Set<Id>());
 
         // commitWork should not be called when there are no accounts
         ((IApplicationSObjectUnitOfWork) mocks.verify(mockUow, 0)).commitWork();
@@ -343,7 +345,7 @@ Integration tests are slower (they hit the database) and require real metadata d
 
 ## Test Organization Recommendations
 
-**One test class per production class**: `LargeAccountCriteriaTest`, `MarkStrategicAccountActionTest`, `SalesAccountServiceTest`.
+**One test class per production class**: `LargeAccountCriteriaTest`, `MarkStrategicAccountActionTest`, `SalesAccountsServiceImplTest`.
 
 **Unit tests in the test class**: Mock everything and test the class's logic in isolation.
 
@@ -366,11 +368,12 @@ test1()
 ## Mock Setup Cheat Sheet
 
 ```apex
-// Mock a Selector
+// Mock a Selector — stub sObjectType(); setMock() asks the mock for it
 fflib_ApexMocks mocks = new fflib_ApexMocks();
 IAccountsSelector mockSel =
     (IAccountsSelector) mocks.mock(IAccountsSelector.class);
 mocks.startStubbing();
+mocks.when(mockSel.sObjectType()).thenReturn(Account.SObjectType);
 mocks.when(mockSel.selectById(accountIds)).thenReturn(fakeAccounts);
 mocks.stopStubbing();
 Application.Selector.setMock(Account.SObjectType, mockSel);
@@ -380,10 +383,10 @@ IApplicationSObjectDomain mockDomain =
     (IApplicationSObjectDomain) mocks.mock(AccountDomain.class);
 Application.Domain.setMock(mockDomain);
 
-// Mock a Service
-ISalesAccountService mockSvc =
-    (ISalesAccountService) mocks.mock(ISalesAccountService.class);
-Application.Service.setMock(ISalesAccountService.class, mockSvc);
+// Mock a Service (the interface; register it for the impl's binding key)
+ISalesAccountsService mockSvc =
+    (ISalesAccountsService) mocks.mock(ISalesAccountsService.class);
+Application.Service.setMock(ISalesAccountsService.class, mockSvc);
 
 // Mock a UnitOfWork
 IApplicationSObjectUnitOfWork mockUow =
@@ -395,10 +398,10 @@ DomainProcessCoordinator.setMockDomainProcessBindings(bindingList);
 
 // Verify a call was made
 ((IApplicationSObjectUnitOfWork) mocks.verify(mockUow, 1))
-    .register((List<SObject>) expectedAccounts);
+    .register(expectedAccounts);
 
 // Verify a call was never made
-((ISalesAccountService) mocks.verify(mockSvc, 0))
+((ISalesAccountsService) mocks.verify(mockSvc, 0))
     .processAccountUpdates(fflib_Match.anyObject());
 ```
 

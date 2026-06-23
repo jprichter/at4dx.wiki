@@ -167,6 +167,8 @@ IAccountsSelector selector =
     (IAccountsSelector) mocks.mock(IAccountsSelector.class);
 
 mocks.startStubbing();
+// Required: Application.Selector.setMock() asks the mock for its SObjectType.
+mocks.when(selector.sObjectType()).thenReturn(Account.SObjectType);
 mocks.when(selector.selectById(accountIds)).thenReturn(expectedAccounts);
 mocks.stopStubbing();
 

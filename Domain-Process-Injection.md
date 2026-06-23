@@ -129,7 +129,9 @@ When the coordinator runs, it gathers every active binding matching the SObject 
 
 This last point is critical: two mutually-exclusive rules (e.g. "large accounts" and "small accounts") must live in **separate sequences**, because every sequence re-filters the complete record set independently. Putting `LargeAccountCriteria` and `SmallAccountCriteria` in the *same* sequence would AND them together and match nothing.
 
-A convenient convention is to encode the sequence in the integer part and the in-sequence order in the decimal part — e.g. `100.10` (criteria), `100.20` (action) form sequence `100`; `200.10`, `200.20` form sequence `200`.
+A convenient convention is to encode the sequence in the integer part and the in-sequence order in the decimal part — e.g. `10.10` (criteria), `10.20` (action) form sequence `10`; `20.10`, `20.20` form sequence `20`.
+
+> `OrderOfExecution__c` is a `Number(4,2)` field, so deployed values run `0.00`–`99.99`: the sequence (integer part) is `0`–`99`, and the two decimal places order bindings within a sequence. (In-memory mock bindings built in a test aren't bound by this, but anything you deploy is.)
 
 ```mermaid
 flowchart TD
@@ -138,11 +140,11 @@ flowchart TD
     C --> G[Group bindings into sequences by Integer.valueOf OrderOfExecution__c]
     G --> S1
     G --> S2
-    subgraph S1[Sequence 100]
+    subgraph S1[Sequence 10]
       direction TB
       S1C[Criteria by OrderOfExecution: chain-filter from full record set] --> S1A[Actions by OrderOfExecution: run on survivors]
     end
-    subgraph S2[Sequence 200]
+    subgraph S2[Sequence 20]
       direction TB
       S2C[Criteria: chain-filter from full record set again] --> S2A[Actions: run on survivors]
     end
@@ -156,40 +158,40 @@ The following example shows 21 injected classes across Account, Opportunity, Cas
 flowchart LR
     subgraph ACCOUNT[Account — After_Update]
         direction TB
-        AF1[(all Accounts)] --> AC1[100.10 LargeAccountCriteria]
-        AC1 --> AC2[100.20 TargetRegionCriteria]
-        AC2 --> AA1[100.30 MarkStrategicAccountAction]
-        AC2 --> AA2[100.40 NotifySalesDirectorAction]
-        AC2 --> AA3[100.50 CreateAccountReviewAction]
+        AF1[(all Accounts)] --> AC1[10.10 LargeAccountCriteria]
+        AC1 --> AC2[10.20 TargetRegionCriteria]
+        AC2 --> AA1[10.30 MarkStrategicAccountAction]
+        AC2 --> AA2[10.40 NotifySalesDirectorAction]
+        AC2 --> AA3[10.50 CreateAccountReviewAction]
 
-        AF2[(all Accounts again)] --> AC3[200.10 DormantAccountCriteria]
-        AC3 --> AA4[200.20 FlagDormantAccountAction]
-        AC3 --> AA5[200.30 EnqueueNurtureAction]
+        AF2[(all Accounts again)] --> AC3[20.10 DormantAccountCriteria]
+        AC3 --> AA4[20.20 FlagDormantAccountAction]
+        AC3 --> AA5[20.30 EnqueueNurtureAction]
     end
 
     subgraph OPPORTUNITY[Opportunity — After_Update]
         direction TB
-        OF[(all Opportunities)] --> OC1[100.10 HighValueOpportunityCriteria]
-        OC1 --> OC2[100.20 ClosingThisQuarterCriteria]
-        OC2 --> OC3[100.30 MissingExecutiveSponsorCriteria]
-        OC3 --> OA1[100.40 CreateExecutiveSponsorTaskAction]
-        OC3 --> OA2[100.50 NotifyRegionalVPAction]
+        OF[(all Opportunities)] --> OC1[10.10 HighValueOpportunityCriteria]
+        OC1 --> OC2[10.20 ClosingThisQuarterCriteria]
+        OC2 --> OC3[10.30 MissingExecutiveSponsorCriteria]
+        OC3 --> OA1[10.40 CreateExecutiveSponsorTaskAction]
+        OC3 --> OA2[10.50 NotifyRegionalVPAction]
     end
 
     subgraph CASE[Case — After_Update]
         direction TB
-        CF[(all Cases)] --> CC1[100.10 BreachedSLACriteria]
-        CC1 --> CC2[100.20 HighPriorityCaseCriteria]
-        CC2 --> CA1[100.30 EscalateCaseAction]
-        CC2 --> CA2[100.40 NotifySupportManagerAction]
-        CC2 --> CA3[100.50 PageOnCallEngineerAction]
+        CF[(all Cases)] --> CC1[10.10 BreachedSLACriteria]
+        CC1 --> CC2[10.20 HighPriorityCaseCriteria]
+        CC2 --> CA1[10.30 EscalateCaseAction]
+        CC2 --> CA2[10.40 NotifySupportManagerAction]
+        CC2 --> CA3[10.50 PageOnCallEngineerAction]
     end
 
     subgraph CONTACT[Contact — After_Update]
         direction TB
-        CTF[(all Contacts)] --> CTC1[100.10 EmailOptedInCriteria]
-        CTC1 --> CTC2[100.20 NoRecentEngagementCriteria]
-        CTC2 --> CTA1[100.30 EnqueueReengagementAction]
+        CTF[(all Contacts)] --> CTC1[10.10 EmailOptedInCriteria]
+        CTC1 --> CTC2[10.20 NoRecentEngagementCriteria]
+        CTC2 --> CTA1[10.30 EnqueueReengagementAction]
     end
 ```
 
@@ -209,7 +211,7 @@ Representative bindings are:
 | Case / `After_Update` | 100 | `BreachedSLACriteria`, `HighPriorityCaseCriteria` | `EscalateCaseAction`, `NotifySupportManagerAction`, `PageOnCallEngineerAction` |
 | Contact / `After_Update` | 100 | `EmailOptedInCriteria`, `NoRecentEngagementCriteria` | `EnqueueReengagementAction` |
 
-Order values only group bindings that already match the same SObject, process context, and operation. Sequence `100` for Account does not interact with sequence `100` for Case. Actions that create or update other SObjects can use a supplied AT4DX UoW and call `this.uow.register(recordsToStage)`; that does not change which domain's records were filtered.
+Order values only group bindings that already match the same SObject, process context, and operation. Sequence `100` for Account does not interact with sequence `10` for Case. Actions that create or update other SObjects can use a supplied AT4DX UoW and call `this.uow.register(recordsToStage)`; that does not change which domain's records were filtered.
 
 ---
 
@@ -323,7 +325,7 @@ public class AccountNotificationQueueable implements Queueable, Database.AllowsC
 The bindings are the wiring. Note: **no domain code is written for any of this.** These are custom metadata records, normally source-controlled as `.md-meta.xml` files; the field/value view is shown here for readability.
 
 ```
-Sequence 100 — Strategic accounts (Account, TriggerExecution, After_Update)
+Sequence 10 — Strategic accounts (Account, TriggerExecution, After_Update)
 
   DomainProcessBinding__mdt — LargeAccountCriteria
     Type__c:                         Criteria
@@ -331,7 +333,7 @@ Sequence 100 — Strategic accounts (Account, TriggerExecution, After_Update)
     RelatedDomainBindingSObject__c:  Account
     ProcessContext__c:               TriggerExecution
     TriggerOperation__c:             After_Update
-    OrderOfExecution__c:             100.10
+    OrderOfExecution__c:             10.10
     IsActive__c:                     true
 
   DomainProcessBinding__mdt — MarkStrategicAccountAction
@@ -340,7 +342,7 @@ Sequence 100 — Strategic accounts (Account, TriggerExecution, After_Update)
     RelatedDomainBindingSObject__c:  Account
     ProcessContext__c:               TriggerExecution
     TriggerOperation__c:             After_Update
-    OrderOfExecution__c:             100.20
+    OrderOfExecution__c:             10.20
     IsActive__c:                     true
 
   DomainProcessBinding__mdt — NotifyExternalSystemAction (async)
@@ -349,11 +351,11 @@ Sequence 100 — Strategic accounts (Account, TriggerExecution, After_Update)
     RelatedDomainBindingSObject__c:  Account
     ProcessContext__c:               TriggerExecution
     TriggerOperation__c:             After_Update
-    OrderOfExecution__c:             100.30
+    OrderOfExecution__c:             10.30
     ExecuteAsynchronous__c:          true
     IsActive__c:                     true
 
-Sequence 200 — Standard accounts (Account, TriggerExecution, After_Update)
+Sequence 20 — Standard accounts (Account, TriggerExecution, After_Update)
 
   DomainProcessBinding__mdt — SmallAccountCriteria
     Type__c:                         Criteria
@@ -361,7 +363,7 @@ Sequence 200 — Standard accounts (Account, TriggerExecution, After_Update)
     RelatedDomainBindingSObject__c:  Account
     ProcessContext__c:               TriggerExecution
     TriggerOperation__c:             After_Update
-    OrderOfExecution__c:             200.10
+    OrderOfExecution__c:             20.10
     IsActive__c:                     true
 
   DomainProcessBinding__mdt — MarkStandardAccountAction
@@ -370,7 +372,7 @@ Sequence 200 — Standard accounts (Account, TriggerExecution, After_Update)
     RelatedDomainBindingSObject__c:  Account
     ProcessContext__c:               TriggerExecution
     TriggerOperation__c:             After_Update
-    OrderOfExecution__c:             200.20
+    OrderOfExecution__c:             20.20
     IsActive__c:                     true
 ```
 
@@ -386,7 +388,7 @@ Here is one of those records as the source-tracked XML you would actually commit
     <values><field>RelatedDomainBindingSObject__c</field><value xsi:type="xsd:string">Account</value></values>
     <values><field>ProcessContext__c</field><value xsi:type="xsd:string">TriggerExecution</value></values>
     <values><field>TriggerOperation__c</field><value xsi:type="xsd:string">After_Update</value></values>
-    <values><field>OrderOfExecution__c</field><value xsi:type="xsd:double">100.10</value></values>
+    <values><field>OrderOfExecution__c</field><value xsi:type="xsd:double">10.10</value></values>
     <values><field>IsActive__c</field><value xsi:type="xsd:boolean">true</value></values>
 </CustomMetadata>
 ```
@@ -431,11 +433,11 @@ sequenceDiagram
     T->>D: after update (via fflib_SObjectDomain.triggerHandler)
     D->>C: processDomainLogicInjections(TriggerExecution, After_Update, existing)
     C->>C: Load active bindings for Account/After_Update, group into sequences
-    Note over C: Sequence 100
+    Note over C: Sequence 10
     C->>LC: setRecordsToEvaluate(all records) → run() → [large accounts]
     C->>MA: setRecordsToActOn([large]) → runInProcess() (sets Status__c='Strategic')
     C->>NA: setRecordsToActOn([large]) → ExecuteAsynchronous__c → enqueued
-    Note over C: Sequence 200 (re-filters full record set)
+    Note over C: Sequence 20 (re-filters full record set)
     C->>SC: setRecordsToEvaluate(all records) → run() → [small accounts]
     C->>MB: setRecordsToActOn([small]) → runInProcess() (sets Status__c='Standard')
 ```
@@ -453,10 +455,10 @@ Key behaviors:
 Within one sequence you can chain multiple Criteria for progressive AND filtering — the output of each feeds the next:
 
 ```
-Sequence 100:
-  Criteria (100.10): LargeAccountCriteria       → accounts with AnnualRevenue > 1M
-  Criteria (100.20): AccountInTargetRegion      → of those, the ones also in Region X
-  Action   (100.30): NotifyTargetAccounts       → only accounts that are both large AND in region
+Sequence 10:
+  Criteria (10.10): LargeAccountCriteria       → accounts with AnnualRevenue > 1M
+  Criteria (10.20): AccountInTargetRegion      → of those, the ones also in Region X
+  Action   (10.30): NotifyTargetAccounts       → only accounts that are both large AND in region
 ```
 
 Set `LogicalInverse__c = true` on a criteria to *exclude* its matches instead of keeping them.
@@ -521,7 +523,7 @@ static void coordinator_classifiesLargeAccountsAsStrategic() {
                 RelatedDomainBindingSObject__c = 'Account',
                 ProcessContext__c = 'TriggerExecution',
                 TriggerOperation__c = 'After_Update',
-                OrderOfExecution__c = 100.10,
+                OrderOfExecution__c = 10.10,
                 IsActive__c = true),
             new DomainProcessBinding__mdt(
                 Type__c = 'Action',
@@ -529,7 +531,7 @@ static void coordinator_classifiesLargeAccountsAsStrategic() {
                 RelatedDomainBindingSObject__c = 'Account',
                 ProcessContext__c = 'TriggerExecution',
                 TriggerOperation__c = 'After_Update',
-                OrderOfExecution__c = 100.20,
+                OrderOfExecution__c = 10.20,
                 IsActive__c = true)
         });
 
@@ -568,12 +570,12 @@ The matching bindings set `ProcessContext__c = DomainMethodExecution` and `Domai
 
 ## Cross-Domain Callout
 
-Marketing uses this same pattern for engagement scoring (`LowEngagementAccountCriteria` + `EnqueueNurtureSequenceAction`). Service uses it for case escalation (`OverdueCaseCriteria` + `EscalateToManagerAction`). Only the class names, the `RelatedDomainBindingSObject__c`, and the metadata records change — the mechanism is identical. See [Cross-Domain Patterns](Cross-Domain-Patterns).
+Marketing uses this same pattern for engagement scoring (`LowEngagementAccountCriteria` + `EnqueueNurtureSequenceAction`). Service uses it for case escalation (`OverdueCaseCriteria` + `EscalateToManagerAction`). Only the class names, the `RelatedDomainBindingSObject__c`, and the metadata records change — the mechanism is identical. See the [Multi-App – Single Org Example](Multi-App-Single-Org-Example).
 
 ---
 
 ## Next Steps
 
-With the Criteria/Action pattern clear, the next document covers the four Application factories in depth, including how a domain is registered so that `ApplicationSObjectDomain` (and therefore the coordinator) is wired in automatically.
+With the Criteria/Action pattern clear, the next document ties the selector, domain, service, and unit-of-work patterns together in one org shared by Sales, Marketing, and Service.
 
-→ [Application Factory Injection](Application-Factory-Injection)
+→ [Multi-App – Single Org Example](Multi-App-Single-Org-Example)
