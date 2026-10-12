@@ -135,8 +135,8 @@ A convenient convention is to encode the sequence in the integer part and the in
 
 ```mermaid
 flowchart TD
-    T([Trigger: Account after update]) --> B[ApplicationSObjectDomain.handleAfterUpdate]
-    B --> C[DomainProcessCoordinator: load active DomainProcessBinding__mdt<br/>for Account + TriggerExecution + After_Update]
+    T([Trigger: Account before update]) --> B[ApplicationSObjectDomain.handleBeforeUpdate]
+    B --> C[DomainProcessCoordinator: load active DomainProcessBinding__mdt<br/>for Account + TriggerExecution + Before_Update]
     C --> G[Group bindings into sequences by Integer.valueOf OrderOfExecution__c]
     G --> S1
     G --> S2
@@ -156,13 +156,13 @@ The following example shows 21 injected classes across Account, Opportunity, Cas
 
 ```mermaid
 flowchart LR
-    subgraph ACCOUNT[Account — After_Update]
+    subgraph ACCOUNT[Account — Before_Update]
         direction TB
         AF1[(all Accounts)] --> AC1[10.10 LargeAccountCriteria]
         AC1 --> AC2[10.20 TargetRegionCriteria]
         AC2 --> AA1[10.30 MarkStrategicAccountAction]
         AC2 --> AA2[10.40 NotifySalesDirectorAction]
-        AC2 --> AA3[10.50 CreateAccountReviewAction]
+        AC2 --> AA3[10.50 FlagAccountForReviewAction]
 
         AF2[(all Accounts again)] --> AC3[20.10 DormantAccountCriteria]
         AC3 --> AA4[20.20 FlagDormantAccountAction]
@@ -205,13 +205,13 @@ Representative bindings are:
 
 | SObject / operation | Sequence | Criteria in order | Actions in order |
 |---|---:|---|---|
-| Account / `After_Update` | 100 | `LargeAccountCriteria`, `TargetRegionCriteria` | `MarkStrategicAccountAction`, `NotifySalesDirectorAction`, `CreateAccountReviewAction` |
-| Account / `After_Update` | 200 | `DormantAccountCriteria` | `FlagDormantAccountAction`, `EnqueueNurtureAction` |
-| Opportunity / `After_Update` | 100 | `HighValueOpportunityCriteria`, `ClosingThisQuarterCriteria`, `MissingExecutiveSponsorCriteria` | `CreateExecutiveSponsorTaskAction`, `NotifyRegionalVPAction` |
-| Case / `After_Update` | 100 | `BreachedSLACriteria`, `HighPriorityCaseCriteria` | `EscalateCaseAction`, `NotifySupportManagerAction`, `PageOnCallEngineerAction` |
-| Contact / `After_Update` | 100 | `EmailOptedInCriteria`, `NoRecentEngagementCriteria` | `EnqueueReengagementAction` |
+| Account / `Before_Update` | 10 | `LargeAccountCriteria`, `TargetRegionCriteria` | `MarkStrategicAccountAction`, `NotifySalesDirectorAction`, `FlagAccountForReviewAction` |
+| Account / `Before_Update` | 20 | `DormantAccountCriteria` | `FlagDormantAccountAction`, `EnqueueNurtureAction` |
+| Opportunity / `After_Update` | 10 | `HighValueOpportunityCriteria`, `ClosingThisQuarterCriteria`, `MissingExecutiveSponsorCriteria` | `CreateExecutiveSponsorTaskAction`, `NotifyRegionalVPAction` |
+| Case / `After_Update` | 10 | `BreachedSLACriteria`, `HighPriorityCaseCriteria` | `EscalateCaseAction`, `NotifySupportManagerAction`, `PageOnCallEngineerAction` |
+| Contact / `After_Update` | 10 | `EmailOptedInCriteria`, `NoRecentEngagementCriteria` | `EnqueueReengagementAction` |
 
-Order values only group bindings that already match the same SObject, process context, and operation. Sequence `100` for Account does not interact with sequence `10` for Case. Actions that create or update other SObjects can use a supplied AT4DX UoW and call `this.uow.register(recordsToStage)`; that does not change which domain's records were filtered.
+Order values only group bindings that already match the same SObject, process context, and operation. Sequence `10` for Account does not interact with sequence `10` for Case; sequences only group bindings on the same SObject, context, and operation. Actions that create or update other SObjects can use a supplied AT4DX UoW and call `this.uow.register(recordsToStage)`; that does not change which domain's records were filtered.
 
 ---
 
@@ -318,21 +318,21 @@ public class AccountNotificationQueueable implements Queueable, Database.AllowsC
 }
 ```
 
-> The async notification fires for Strategic accounts, so its binding lives in the **same sequence** as `LargeAccountCriteria` and runs after `MarkStrategicAccountAction`.
+> The async notification only reads committed Strategic accounts, so it lives in its own `After_Update` sequence (30), with its own `LargeAccountCriteria` binding. Each sequence re-filters the full record set, so the repeated criteria is safe.
 
 ### Step 4: Binding Metadata
 
 The bindings are the wiring. Note: **no domain code is written for any of this.** These are custom metadata records, normally source-controlled as `.md-meta.xml` files; the field/value view is shown here for readability.
 
 ```
-Sequence 10 — Strategic accounts (Account, TriggerExecution, After_Update)
+Sequence 10 — Strategic accounts (Account, TriggerExecution, Before_Update)
 
   DomainProcessBinding__mdt — LargeAccountCriteria
     Type__c:                         Criteria
     ClassToInject__c:                LargeAccountCriteria
     RelatedDomainBindingSObject__c:  Account
     ProcessContext__c:               TriggerExecution
-    TriggerOperation__c:             After_Update
+    TriggerOperation__c:             Before_Update
     OrderOfExecution__c:             10.10
     IsActive__c:                     true
 
@@ -341,28 +341,18 @@ Sequence 10 — Strategic accounts (Account, TriggerExecution, After_Update)
     ClassToInject__c:                MarkStrategicAccountAction
     RelatedDomainBindingSObject__c:  Account
     ProcessContext__c:               TriggerExecution
-    TriggerOperation__c:             After_Update
+    TriggerOperation__c:             Before_Update
     OrderOfExecution__c:             10.20
     IsActive__c:                     true
 
-  DomainProcessBinding__mdt — NotifyExternalSystemAction (async)
-    Type__c:                         Action
-    ClassToInject__c:                NotifyExternalSystemAction
-    RelatedDomainBindingSObject__c:  Account
-    ProcessContext__c:               TriggerExecution
-    TriggerOperation__c:             After_Update
-    OrderOfExecution__c:             10.30
-    ExecuteAsynchronous__c:          true
-    IsActive__c:                     true
-
-Sequence 20 — Standard accounts (Account, TriggerExecution, After_Update)
+Sequence 20 — Standard accounts (Account, TriggerExecution, Before_Update)
 
   DomainProcessBinding__mdt — SmallAccountCriteria
     Type__c:                         Criteria
     ClassToInject__c:                SmallAccountCriteria
     RelatedDomainBindingSObject__c:  Account
     ProcessContext__c:               TriggerExecution
-    TriggerOperation__c:             After_Update
+    TriggerOperation__c:             Before_Update
     OrderOfExecution__c:             20.10
     IsActive__c:                     true
 
@@ -371,8 +361,29 @@ Sequence 20 — Standard accounts (Account, TriggerExecution, After_Update)
     ClassToInject__c:                MarkStandardAccountAction
     RelatedDomainBindingSObject__c:  Account
     ProcessContext__c:               TriggerExecution
-    TriggerOperation__c:             After_Update
+    TriggerOperation__c:             Before_Update
     OrderOfExecution__c:             20.20
+    IsActive__c:                     true
+
+Sequence 30 — Strategic notification (Account, TriggerExecution, After_Update)
+
+  DomainProcessBinding__mdt — LargeAccountCriteria
+    Type__c:                         Criteria
+    ClassToInject__c:                LargeAccountCriteria
+    RelatedDomainBindingSObject__c:  Account
+    ProcessContext__c:               TriggerExecution
+    TriggerOperation__c:             After_Update
+    OrderOfExecution__c:             30.10
+    IsActive__c:                     true
+
+  DomainProcessBinding__mdt — NotifyExternalSystemAction (async)
+    Type__c:                         Action
+    ClassToInject__c:                NotifyExternalSystemAction
+    RelatedDomainBindingSObject__c:  Account
+    ProcessContext__c:               TriggerExecution
+    TriggerOperation__c:             After_Update
+    OrderOfExecution__c:             30.20
+    ExecuteAsynchronous__c:          true
     IsActive__c:                     true
 ```
 
@@ -387,13 +398,13 @@ Here is one of those records as the source-tracked XML you would actually commit
     <values><field>ClassToInject__c</field><value xsi:type="xsd:string">LargeAccountCriteria</value></values>
     <values><field>RelatedDomainBindingSObject__c</field><value xsi:type="xsd:string">Account</value></values>
     <values><field>ProcessContext__c</field><value xsi:type="xsd:string">TriggerExecution</value></values>
-    <values><field>TriggerOperation__c</field><value xsi:type="xsd:string">After_Update</value></values>
+    <values><field>TriggerOperation__c</field><value xsi:type="xsd:string">Before_Update</value></values>
     <values><field>OrderOfExecution__c</field><value xsi:type="xsd:double">10.10</value></values>
     <values><field>IsActive__c</field><value xsi:type="xsd:boolean">true</value></values>
 </CustomMetadata>
 ```
 
-> To also classify accounts on insert, deploy a parallel set of bindings with `TriggerOperation__c = After_Insert`.
+> To also classify accounts on insert, deploy a parallel set of bindings with `TriggerOperation__c = Before_Insert`.
 
 ### Step 5: The Domain (Empty)
 
@@ -430,16 +441,21 @@ sequenceDiagram
     participant SC as SmallAccountCriteria
     participant MB as MarkStandardAccountAction
 
-    T->>D: after update (via fflib_SObjectDomain.triggerHandler)
-    D->>C: processDomainLogicInjections(TriggerExecution, After_Update, existing)
-    C->>C: Load active bindings for Account/After_Update, group into sequences
+    T->>D: before update (via fflib_SObjectDomain.triggerHandler)
+    D->>C: processDomainLogicInjections(TriggerExecution, Before_Update, existing)
+    C->>C: Load active bindings for Account/Before_Update, group into sequences
     Note over C: Sequence 10
     C->>LC: setRecordsToEvaluate(all records) → run() → [large accounts]
     C->>MA: setRecordsToActOn([large]) → runInProcess() (sets Status__c='Strategic')
-    C->>NA: setRecordsToActOn([large]) → ExecuteAsynchronous__c → enqueued
     Note over C: Sequence 20 (re-filters full record set)
     C->>SC: setRecordsToEvaluate(all records) → run() → [small accounts]
     C->>MB: setRecordsToActOn([small]) → runInProcess() (sets Status__c='Standard')
+    Note over T,D: The record is saved, then the after-update pass runs
+    T->>D: after update
+    D->>C: processDomainLogicInjections(TriggerExecution, After_Update, existing)
+    Note over C: Sequence 30
+    C->>LC: setRecordsToEvaluate(all records) → run() → [large accounts]
+    C->>NA: setRecordsToActOn([large]) → ExecuteAsynchronous__c → enqueued
 ```
 
 Key behaviors:
@@ -522,7 +538,7 @@ static void coordinator_classifiesLargeAccountsAsStrategic() {
                 ClassToInject__c = 'LargeAccountCriteria',
                 RelatedDomainBindingSObject__c = 'Account',
                 ProcessContext__c = 'TriggerExecution',
-                TriggerOperation__c = 'After_Update',
+                TriggerOperation__c = 'Before_Update',
                 OrderOfExecution__c = 10.10,
                 IsActive__c = true),
             new DomainProcessBinding__mdt(
@@ -530,7 +546,7 @@ static void coordinator_classifiesLargeAccountsAsStrategic() {
                 ClassToInject__c = 'MarkStrategicAccountAction',
                 RelatedDomainBindingSObject__c = 'Account',
                 ProcessContext__c = 'TriggerExecution',
-                TriggerOperation__c = 'After_Update',
+                TriggerOperation__c = 'Before_Update',
                 OrderOfExecution__c = 10.20,
                 IsActive__c = true)
         });
@@ -543,7 +559,7 @@ static void coordinator_classifiesLargeAccountsAsStrategic() {
     AccountDomain domain = new AccountDomain(accounts);
     new DomainProcessCoordinator(domain).processDomainLogicInjections(
         DomainProcessConstants.PROCESS_CONTEXT.TriggerExecution,
-        System.TriggerOperation.After_Update);
+        System.TriggerOperation.Before_Update);
 
     System.assertEquals('Strategic', accounts[0].Status__c);
     System.assertEquals(null,        accounts[1].Status__c);

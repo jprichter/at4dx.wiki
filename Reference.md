@@ -144,12 +144,12 @@ For trigger-context processing you do **not** call the coordinator — `Applicat
 DomainProcessBinding__mdt
   Type__c=Criteria  ClassToInject__c=MyAccountCriteria
   RelatedDomainBindingSObject__c=Account  ProcessContext__c=TriggerExecution
-  TriggerOperation__c=After_Update  OrderOfExecution__c=10.10  IsActive__c=true
+  TriggerOperation__c=Before_Update  OrderOfExecution__c=10.10  IsActive__c=true
 
 DomainProcessBinding__mdt
   Type__c=Action    ClassToInject__c=MyAccountAction
   RelatedDomainBindingSObject__c=Account  ProcessContext__c=TriggerExecution
-  TriggerOperation__c=After_Update  OrderOfExecution__c=10.20  IsActive__c=true
+  TriggerOperation__c=Before_Update  OrderOfExecution__c=10.20  IsActive__c=true
 ```
 
 ### Invoke the Coordinator Yourself (DomainMethodExecution only)
@@ -195,11 +195,11 @@ List<DomainProcessBinding__mdt> bindings = new List<DomainProcessBinding__mdt>{
     new DomainProcessBinding__mdt(
         Type__c = 'Criteria', ClassToInject__c = 'MyAccountCriteria',
         RelatedDomainBindingSObject__c = 'Account', ProcessContext__c = 'TriggerExecution',
-        TriggerOperation__c = 'After_Update', OrderOfExecution__c = 10.10, IsActive__c = true),
+        TriggerOperation__c = 'Before_Update', OrderOfExecution__c = 10.10, IsActive__c = true),
     new DomainProcessBinding__mdt(
         Type__c = 'Action', ClassToInject__c = 'MyAccountAction',
         RelatedDomainBindingSObject__c = 'Account', ProcessContext__c = 'TriggerExecution',
-        TriggerOperation__c = 'After_Update', OrderOfExecution__c = 10.20, IsActive__c = true)
+        TriggerOperation__c = 'Before_Update', OrderOfExecution__c = 10.20, IsActive__c = true)
 };
 DomainProcessCoordinator.setMockDomainProcessBindings(bindings);
 ```

@@ -97,7 +97,7 @@ public with sharing class SalesAccountsService {
 }
 ```
 
-`ApplicationFactory_ServiceBinding__mdt` binds `ISalesAccountsService` → `SalesAccountsServiceImpl`. Consumers compile only against the interface; if Sales and Marketing share it, the interface belongs in `sales-marketing-common`, and Marketing does not depend on the Sales implementation package.
+`ApplicationFactory_ServiceBinding__mdt` binds `ISalesAccountsService` → `SalesAccountsServiceImpl`. Consumers compile only against the interface; Service calls the same contract, so the interface and its static entry point belong in `sales-service-common`. Service does not depend on the Sales implementation package in `sales-app`.
 
 ### Unit of Work
 

@@ -252,14 +252,14 @@ Each line is a `DomainProcessBinding__mdt` record (`Type__c`, `ClassToInject__c`
 ### Sales Service (the triad)
 
 ```apex
-// Interface — in sales-marketing-common if Marketing also compiles against it
+// Package: sales-service-common. The contract Service also compiles against, so Service never depends on sales-app.
 public interface ISalesAccountsService {
     void processAccountUpdates(Set<Id> accountIds);
     List<Account> findLargeAccounts(Decimal minimumRevenue);
     Map<Id, String> getAccountStatuses(Set<Id> accountIds);
 }
 
-// Static entry point — what callers use
+// Package: sales-service-common. Static entry point, what callers use.
 public with sharing class SalesAccountsService {
     private static ISalesAccountsService service() {
         return (ISalesAccountsService)
@@ -276,7 +276,7 @@ public with sharing class SalesAccountsService {
     }
 }
 
-// Implementation — registered in the binding, never referenced by name
+// Package: sales-app. Registered in the binding, never referenced by name.
 public with sharing class SalesAccountsServiceImpl implements ISalesAccountsService {
     public void processAccountUpdates(Set<Id> accountIds) {
         List<Account> accounts = AccountsSelector.newInstance().selectById(accountIds);
@@ -309,7 +309,8 @@ public with sharing class SalesAccountsServiceImpl implements ISalesAccountsServ
 ApplicationFactory_ServiceBinding__mdt   ISalesAccountsService → SalesAccountsServiceImpl   (Priority 10)
 ```
 
-Callers use `SalesAccountsService.processAccountUpdates(ids)` and never touch the factory. AT4DX registers records with `uow.register(...)` (single, list, and parent overloads) — not fflib's `registerDirty(...)`/`registerNew(...)`. 
+Callers use `SalesAccountsService.processAccountUpdates(ids)` and never touch the factory. AT4DX registers records with `uow.register(...)` (single, list, and parent overloads) — not fflib's `registerDirty(...)`/`registerNew(...)`.
+
 ---
 
 ## Marketing
@@ -418,17 +419,27 @@ public inherited sharing class SelectOverdueCasesSelectorMethod
 }
 ```
 
+Pass the same threshold the criteria uses, so the query and the rule can't drift apart:
+
+```apex
+SelectOverdueCasesSelectorMethod.Parameters params =
+    new SelectOverdueCasesSelectorMethod.Parameters();
+params.hoursOverdue = OverdueCaseCriteria.OVERDUE_HOURS;
+```
+
 ### Domain Injection
 
 ```apex
 public class OverdueCaseCriteria implements IDomainProcessCriteria {
+    // Keep in step with the hoursOverdue the Service passes to SelectOverdueCasesSelectorMethod.
+    public static final Integer OVERDUE_HOURS = 24;
     private List<Case> records;
     public IDomainProcessCriteria setRecordsToEvaluate(List<SObject> records) {
         this.records = (List<Case>) records;
         return this;
     }
     public List<SObject> run() {
-        DateTime cutoff = DateTime.now().addHours(-24);
+        DateTime cutoff = DateTime.now().addHours(-OVERDUE_HOURS);
         List<SObject> matches = new List<SObject>();
         for (Case caseRecord : records) {
             if (caseRecord.Status != 'Closed' && caseRecord.CreatedDate < cutoff) {

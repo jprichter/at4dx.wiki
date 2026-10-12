@@ -162,19 +162,19 @@ When you want to test the full Criteria → Action pipeline without hitting the 
 @IsTest
 private class AccountDomainProcessTest {
     @IsTest
-    static void onAfterUpdate_classifiesLargeAccountsAsStrategic() {
+    static void onBeforeUpdate_classifiesLargeAccountsAsStrategic() {
         // Inject mock bindings — skips the metadata lookup. Match on
-        // Account / TriggerExecution / After_Update, sequence 10.
+        // Account / TriggerExecution / Before_Update, sequence 10.
         DomainProcessCoordinator.setMockDomainProcessBindings(
             new List<DomainProcessBinding__mdt>{
                 new DomainProcessBinding__mdt(
                     Type__c = 'Criteria', ClassToInject__c = 'LargeAccountCriteria',
                     RelatedDomainBindingSObject__c = 'Account', ProcessContext__c = 'TriggerExecution',
-                    TriggerOperation__c = 'After_Update', OrderOfExecution__c = 10.10, IsActive__c = true),
+                    TriggerOperation__c = 'Before_Update', OrderOfExecution__c = 10.10, IsActive__c = true),
                 new DomainProcessBinding__mdt(
                     Type__c = 'Action', ClassToInject__c = 'MarkStrategicAccountAction',
                     RelatedDomainBindingSObject__c = 'Account', ProcessContext__c = 'TriggerExecution',
-                    TriggerOperation__c = 'After_Update', OrderOfExecution__c = 10.20, IsActive__c = true)
+                    TriggerOperation__c = 'Before_Update', OrderOfExecution__c = 10.20, IsActive__c = true)
             });
 
         // Build domain with test records and drive the coordinator directly
@@ -186,7 +186,7 @@ private class AccountDomainProcessTest {
         AccountDomain domain = new AccountDomain(accounts);
         new DomainProcessCoordinator(domain).processDomainLogicInjections(
             DomainProcessConstants.PROCESS_CONTEXT.TriggerExecution,
-            System.TriggerOperation.After_Update);
+            System.TriggerOperation.Before_Update);
 
         // Only BigCo should be Strategic (before-context action mutates in place)
         System.assertEquals('Strategic', accounts[0].Status__c);
@@ -380,10 +380,10 @@ Application.Selector.setMock(Account.SObjectType, mockSel);
 
 // Mock a Domain
 IApplicationSObjectDomain mockDomain =
-    (IApplicationSObjectDomain) mocks.mock(AccountDomain.class);
+    (IApplicationSObjectDomain) mocks.mock(IApplicationSObjectDomain.class);
 Application.Domain.setMock(mockDomain);
 
-// Mock a Service (the interface; register it for the impl's binding key)
+// Mock a Service: mock the interface and register the mock under that same interface
 ISalesAccountsService mockSvc =
     (ISalesAccountsService) mocks.mock(ISalesAccountsService.class);
 Application.Service.setMock(ISalesAccountsService.class, mockSvc);

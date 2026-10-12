@@ -169,11 +169,11 @@ Callers use the static entry point and never touch the factory:
 SalesAccountsService.processAccounts(accountIds);
 ```
 
-If Sales and Marketing both compile against this contract, place the interface in `sales-marketing-common`. That does not imply Service depends on that package.
+Service also calls this contract, and it must not depend on `sales-app`. So the interface and the static entry point live in `sales-service-common`, the shared contract package. Only the implementation stays in `sales-app`, and the binding decides which one runs.
 
 ### Mocking
 
-Mock the interface and register it for the **implementation's** binding key:
+Mock the interface and register the mock under that same interface. `Application.Service.newInstance` looks up the binding by the interface type, so `setMock` takes the interface too:
 
 ```apex
 ISalesAccountsService service =
